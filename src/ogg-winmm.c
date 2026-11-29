@@ -16,6 +16,8 @@
 
 #include <windows.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include "player.h"
 #include "stub.h"
 
@@ -69,6 +71,81 @@ int lastTrack = 0;
 int numTracks = 0;
 int time_format = MCI_FORMAT_MSF;
 
+/* Position while not playing (stopped, paused or after a seek).
+   A real CD drive keeps its position after STOP/PAUSE; PLAY without
+   MCI_FROM continues from there and MCI_STATUS_POSITION reports it. */
+int pos_track = 0;          /* 0 = no position yet (start of disc) */
+unsigned int pos_ms = 0;    /* offset inside pos_track */
+
+static unsigned int clamp_track_ms(int trk, unsigned int ms)
+{
+	if (trk < 1 || trk > MAX_TRACKS) return 0;
+	return ms > tracks[trk].length ? tracks[trk].length : ms;
+}
+
+/* Current position: live while playing, remembered otherwise. */
+static void get_position(int *trk, unsigned int *ms)
+{
+	if (mode == MCI_MODE_PLAY && current >= firstTrack && current <= lastTrack) {
+		*trk = current;
+		*ms = clamp_track_ms(current, GetTickCount() - tracks[current].tick);
+	} else if (pos_track) {
+		*trk = pos_track;
+		*ms = clamp_track_ms(pos_track, pos_ms);
+	} else {
+		*trk = firstTrack;
+		*ms = 0;
+	}
+}
+
+/* Per-track resume (winmm.ini: ResumeTracks / ResumeTimeout).
+   Some games always PLAY a track FROM its start; with this option the
+   track continues from where it was last stopped instead. */
+BOOL resume_track[MAX_TRACKS+1];        /* tracks the option applies to */
+unsigned int resume_ms[MAX_TRACKS+1];   /* 0 = start from the beginning */
+DWORD resume_tick[MAX_TRACKS+1];        /* when it was stopped */
+unsigned int resume_timeout = 0;        /* ms, 0 = never expires */
+
+/* "all", or a list like "3-8, 12 15" */
+static void parse_resume_tracks(const char *list)
+{
+	memset(resume_track, 0, sizeof(resume_track));
+	if (!_stricmp(list, "all")) {
+		for (int i = 1; i <= MAX_TRACKS; i++) resume_track[i] = TRUE;
+		return;
+	}
+	const char *p = list;
+	while (*p) {
+		char *end;
+		long a = strtol(p, &end, 10);
+		if (end == p) { p++; continue; }        /* skip separators */
+		long b = a;
+		p = end;
+		while (*p == ' ' || *p == '\t') p++;
+		if (*p == '-') {
+			p++;
+			b = strtol(p, &end, 10);
+			if (end == p) b = a;
+			p = end;
+		}
+		if (a > b) { long t = a; a = b; b = t; }
+		for (long i = a; i <= b; i++)
+			if (i >= 1 && i <= MAX_TRACKS) resume_track[i] = TRUE;
+	}
+}
+
+/* Freeze the live position (call before stopping or pausing). */
+static void save_position(void)
+{
+	if (mode == MCI_MODE_PLAY) {
+		get_position(&pos_track, &pos_ms);
+		if (pos_track >= 1 && pos_track <= MAX_TRACKS && resume_track[pos_track]) {
+			resume_ms[pos_track] = pos_ms;
+			resume_tick[pos_track] = GetTickCount();
+		}
+	}
+}
+
 DWORD auxVol = -1; // HWORD: Right, LWORD: Left
 int cddaVol = 100;
 int midiVol = 100;
@@ -87,7 +164,10 @@ DWORD WINAPI player_main(void *unused)
 
 		while (command == MCI_PLAY && current <= last) {
 			dprintf("[Thread] Current track %s\n", tracks[current].path);
-			tracks[current].tick = GetTickCount();
+			/* Backdate the start tick by the in-track start offset, so that
+			   MCI_STATUS_POSITION reports the real disc position when playback
+			   started mid-track (e.g. HoMM2 resuming the adventure-map music). */
+			tracks[current].tick = GetTickCount() - (current == first ? from : 0);
 			mode = MCI_MODE_PLAY;
 			plr_play(tracks[current].path, current == first ? from : 0, current == last ? to : -1);
 
@@ -102,6 +182,13 @@ DWORD WINAPI player_main(void *unused)
 			}
 
 			plr_reset(command == MCI_PLAY);
+		}
+
+		/* Played to the end: like a real drive, stay at the end position. */
+		if (command == MCI_PLAY) {
+			pos_track = last > lastTrack ? lastTrack : last;
+			pos_ms = clamp_track_ms(pos_track, to);   /* to == -1 -> track length */
+			if (pos_track >= 1) resume_ms[pos_track] = 0; /* finished: next time from the start */
 		}
 
 		/* Sending notify successful message:*/
@@ -136,6 +223,11 @@ BOOL WINAPI DllMain(HINSTANCE hinstDLL, DWORD fdwReason, LPVOID lpvReserved)
 			cddaVol = GetPrivateProfileInt("OGG-WinMM", "CDDAVolume", 100, path);
 			midiVol = GetPrivateProfileInt("OGG-WinMM", "MIDIVolume", 100, path);
 			waveVol = GetPrivateProfileInt("OGG-WinMM", "WAVEVolume", 100, path);
+
+			char resume_list[512];
+			GetPrivateProfileString("OGG-WinMM", "ResumeTracks", "", resume_list, sizeof(resume_list), path);
+			parse_resume_tracks(resume_list);
+			resume_timeout = GetPrivateProfileInt("OGG-WinMM", "ResumeTimeout", 0, path) * 1000;
 
 			if (cddaVol < 0 || cddaVol > 100 ) cddaVol = 100;
 			if (midiVol < 0 || midiVol > 100 ) midiVol = 100;
@@ -273,6 +365,7 @@ MCIERROR WINAPI fake_mciSendCommandA(MCIDEVICEID IDDevice, UINT uMsg, DWORD_PTR 
 
 					// Treat PLAY as RESUME when in PAUSE.
 					if ((mode == MCI_MODE_PAUSE) && !(fdwCommand & MCI_FROM)) {
+						tracks[current].tick = GetTickCount() - pos_ms; /* re-anchor clock */
 						mode = MCI_MODE_PLAY;
 						plr_resume();
 						break;
@@ -313,6 +406,18 @@ MCIERROR WINAPI fake_mciSendCommandA(MCIDEVICEID IDDevice, UINT uMsg, DWORD_PTR 
 						}
 						info.last = lastTrack; /* default MCI_TO */
 						info.to = -1;
+					} else {
+						/* No MCI_FROM: a real drive plays from its current position
+						   (where it was stopped or seeked to), not from the last FROM. */
+						int trk; unsigned int ms;
+						get_position(&trk, &ms);
+						if (trk >= firstTrack && trk <= lastTrack) {
+							info.first = trk;
+							info.from = ms;
+							dprintf("    no MCI_FROM: continuing from track %d (%u ms)\n", trk, ms);
+						}
+						info.last = lastTrack; /* default MCI_TO */
+						info.to = -1;
 					}
 
 					if (fdwCommand & MCI_TO) {
@@ -343,8 +448,22 @@ MCIERROR WINAPI fake_mciSendCommandA(MCIDEVICEID IDDevice, UINT uMsg, DWORD_PTR 
 						}
 					}
 
+					/* Per-track resume: the game asked for the very start of a track that
+					   was stopped part-way earlier -> continue from there instead. */
+					if ((fdwCommand & MCI_FROM) && info.from == 0 &&
+						info.first >= firstTrack && info.first <= lastTrack &&
+						resume_track[info.first] && resume_ms[info.first] &&
+						resume_ms[info.first] + 2000 < tracks[info.first].length &&
+						(info.last > info.first || info.to == (unsigned int)-1 || resume_ms[info.first] + 15 < info.to) &&
+						(!resume_timeout || GetTickCount() - resume_tick[info.first] < resume_timeout)) {
+						dprintf("    ResumeTracks: track %d continues at %u ms instead of 0\n", info.first, resume_ms[info.first]);
+						info.from = resume_ms[info.first];
+					}
+
 					if (event) {
 						if (mode != MCI_MODE_STOP) {
+							/* the game is replacing what is playing: remember where it was */
+							save_position();
 							command = MCI_STOP;
 							plr_stop();
 							while (mode != MCI_MODE_STOP) Sleep(1);
@@ -357,6 +476,12 @@ MCIERROR WINAPI fake_mciSendCommandA(MCIDEVICEID IDDevice, UINT uMsg, DWORD_PTR 
 								dprintf("(FROM == TO) Send message but no play\n");
 							}
 						} else {
+							/* Pre-anchor the clock so a STATUS/STOP that arrives before the
+							   player thread has started still sees the right position. */
+							if (info.first >= firstTrack && info.first <= lastTrack && info.from != (unsigned int)-1) {
+								current = info.first;
+								tracks[current].tick = GetTickCount() - info.from;
+							}
 							command = MCI_PLAY;
 							mode = MCI_MODE_PLAY;
 							SetEvent(event);
@@ -395,7 +520,9 @@ MCIERROR WINAPI fake_mciSendCommandA(MCIDEVICEID IDDevice, UINT uMsg, DWORD_PTR 
 							}
 							info.first = lastTrack;
 							info.from = 0;
-							for (int i = info.first; i <= lastTrack; i++) {
+							/* search from the first track (upstream started at lastTrack,
+							   so a millisecond/MSF seek always landed on the last track) */
+							for (int i = firstTrack; i <= lastTrack; i++) {
 								if (tracks[i].position + tracks[i].length >= parms->dwTo) {
 									info.first = i;
 									info.from = parms->dwTo - tracks[i].position;
@@ -407,11 +534,18 @@ MCIERROR WINAPI fake_mciSendCommandA(MCIDEVICEID IDDevice, UINT uMsg, DWORD_PTR 
 					}
 					info.last = lastTrack;
 					info.to = -1;
+
+					/* remember the seek target as the drive's position */
+					if (info.first >= firstTrack && info.first <= lastTrack) {
+						pos_track = info.first;
+						pos_ms = clamp_track_ms(info.first, info.from); /* -1 (end) -> track length */
+					}
 				}
 				break;
 			case MCI_STOP:
 				{
 					dprintf("  MCI_STOP\n");
+					save_position(); /* a real drive stays where it stopped */
 					command = MCI_STOP;
 					plr_stop(); /* Make STOP command instant. */
 				}
@@ -420,6 +554,7 @@ MCIERROR WINAPI fake_mciSendCommandA(MCIDEVICEID IDDevice, UINT uMsg, DWORD_PTR 
 				{
 					dprintf("  MCI_PAUSE\n");
 					if (mode == MCI_MODE_PLAY) {
+						save_position(); /* freeze position while paused */
 						plr_pause();
 						mode = MCI_MODE_PAUSE;
 					}
@@ -545,11 +680,11 @@ MCIERROR WINAPI fake_mciSendCommandA(MCIDEVICEID IDDevice, UINT uMsg, DWORD_PTR 
 									parms->dwTrack = firstTrack;
 									parms->dwReturn = 0;
 									ms = 0;
-								} else { /* Playing position */
-									parms->dwTrack = current;
-									parms->dwReturn = tracks[parms->dwTrack].position; // as milliseconds
-									// FIXME: fix position for pause
-									ms = mode == MCI_MODE_PLAY ? GetTickCount() - tracks[parms->dwTrack].tick : 0;
+								} else { /* Current position: live when playing, remembered when stopped/paused */
+									int trk;
+									get_position(&trk, &ms);
+									parms->dwTrack = trk;
+									parms->dwReturn = tracks[trk].position; // as milliseconds
 								}
 								if (time_format == MCI_FORMAT_MILLISECONDS) {
 									parms->dwReturn += ms;
@@ -583,7 +718,11 @@ MCIERROR WINAPI fake_mciSendCommandA(MCIDEVICEID IDDevice, UINT uMsg, DWORD_PTR 
 								break;
 							case MCI_STATUS_CURRENT_TRACK:
 								dprintf("      MCI_STATUS_CURRENT_TRACK\n");
-								parms->dwReturn = current;
+								{
+									int trk; unsigned int ms;
+									get_position(&trk, &ms);
+									parms->dwReturn = trk;
+								}
 								break;
 							case MCI_CDA_STATUS_TYPE_TRACK:
 								dprintf("      MCI_CDA_STATUS_TYPE_TRACK\n");
@@ -598,6 +737,7 @@ MCIERROR WINAPI fake_mciSendCommandA(MCIDEVICEID IDDevice, UINT uMsg, DWORD_PTR 
 				{
 					dprintf("  MCI_RESUME\n");
 					if (mode == MCI_MODE_PAUSE) {
+						tracks[current].tick = GetTickCount() - pos_ms; /* re-anchor clock */
 						mode = MCI_MODE_PLAY;
 						plr_resume();
 					}
