@@ -25,6 +25,13 @@ Command line alternative (Developer Command Prompt):
 msbuild ogg-winmm.sln /p:Configuration=Release /p:Platform=x86
 ```
 
+### Without Visual Studio (GCC)
+
+The `Makefile` builds the same DLL with GCC (MinGW-w64), into `bin\gcc`, from
+the same sources and `third_party/` libraries. On Windows, use the **x86**
+edition of [w64devkit](https://github.com/skeeto/w64devkit) and run its
+`make.exe` in this folder. From Linux: `make CROSS=i686-w64-mingw32-`.
+
 ## Install (e.g. HoMM2 GOG)
 
 1. Back up the game's existing `WINMM.dll` (GOG's wrapper), then copy `winmm.dll` and `winmm.ini` into the game folder.
@@ -48,6 +55,7 @@ working folder. Use it to see exactly how the game pauses, stops and resumes CD 
 | `src/player.c` | One line added: `__declspec(align(4))` on `plr_buf`, replacing GCC's `aligned(4)` |
 | `src/ogg-winmm.c` | **Position/resume fixes** (see "CD position fixes" below) |
 | `third_party/` | libogg 1.3.5 and libvorbis 1.3.7 sources (decoder files only), compiled straight into the DLL |
+| `Makefile` | Replaces upstream's MinGW Makefiles for this layout: builds from `src/` and `third_party/` |
 
 All other sources in `src/` are unchanged from upstream.
 
