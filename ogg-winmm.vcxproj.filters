@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="Source Files">
+      <UniqueIdentifier>{fb1c6db8-ce1c-5381-8e10-c7d6f5ab7ffb}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Header Files">
+      <UniqueIdentifier>{e1b4f3c0-c3d2-5bde-9dc2-9b7781bd0e71}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Resource Files">
+      <UniqueIdentifier>{0405d28d-2aab-5d79-9afe-bd29f4e28082}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Third Party">
+      <UniqueIdentifier>{6958c6d6-389c-5e8d-8d7f-3ae63116d05e}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Third Party\libogg">
+      <UniqueIdentifier>{a66167ff-0276-5571-8664-a92da25e8c4a}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Third Party\libvorbis">
+      <UniqueIdentifier>{efe81189-f3c5-537f-826d-3cfaa1c4adae}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="src\ogg-winmm.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\player.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="src\stubs.c">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\ogg\src\bitwise.c">
+      <Filter>Third Party\libogg</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\ogg\src\framing.c">
+      <Filter>Third Party\libogg</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\vorbis\lib\mdct.c">
+      <Filter>Third Party\libvorbis</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\vorbis\lib\smallft.c">
+      <Filter>Third Party\libvorbis</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\vorbis\lib\block.c">
+      <Filter>Third Party\libvorbis</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\vorbis\lib\envelope.c">
+      <Filter>Third Party\libvorbis</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\vorbis\lib\window.c">
+      <Filter>Third Party\libvorbis</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\vorbis\lib\lsp.c">
+      <Filter>Third Party\libvorbis</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\vorbis\lib\lpc.c">
+      <Filter>Third Party\libvorbis</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\vorbis\lib\analysis.c">
+      <Filter>Third Party\libvorbis</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\vorbis\lib\synthesis.c">
+      <Filter>Third Party\libvorbis</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\vorbis\lib\psy.c">
+      <Filter>Third Party\libvorbis</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\vorbis\lib\info.c">
+      <Filter>Third Party\libvorbis</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\vorbis\lib\floor1.c">
+      <Filter>Third Party\libvorbis</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\vorbis\lib\floor0.c">
+      <Filter>Third Party\libvorbis</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\vorbis\lib\res0.c">
+      <Filter>Third Party\libvorbis</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\vorbis\lib\mapping0.c">
+      <Filter>Third Party\libvorbis</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\vorbis\lib\registry.c">
+      <Filter>Third Party\libvorbis</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\vorbis\lib\codebook.c">
+      <Filter>Third Party\libvorbis</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\vorbis\lib\sharedbook.c">
+      <Filter>Third Party\libvorbis</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\vorbis\lib\lookup.c">
+      <Filter>Third Party\libvorbis</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\vorbis\lib\bitrate.c">
+      <Filter>Third Party\libvorbis</Filter>
+    </ClCompile>
+    <ClCompile Include="third_party\vorbis\lib\vorbisfile.c">
+      <Filter>Third Party\libvorbis</Filter>
+    </ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="src\player.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="src\stub.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="compat\msvc_compat.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="ogg-winmm.rc">
+      <Filter>Resource Files</Filter>
+    </ResourceCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="winmm.def">
+      <Filter>Resource Files</Filter>
+    </None>
+    <None Include="resource\winmm.ini">
+      <Filter>Resource Files</Filter>
+    </None>
+    <None Include="README.md">
+      <Filter>Resource Files</Filter>
+    </None>
+    <None Include="README-VisualStudio.md">
+      <Filter>Resource Files</Filter>
+    </None>
+  </ItemGroup>
+</Project>
